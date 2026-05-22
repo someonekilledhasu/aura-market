@@ -1,0 +1,86 @@
+import React, { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { base44 } from '@/api/base44Client';
+import { Loader2, Package, ShoppingBag } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Link } from 'react-router-dom';
+import { format } from 'date-fns';
+import OrderStatusBadge from '@/components/orders/OrderStatusBadge';
+import { motion } from 'framer-motion';
+
+export default function Orders() {
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    base44.auth.me().then(setUser).catch(() => {});
+  }, []);
+
+  const { data: orders = [], isLoading } = useQuery({
+    queryKey: ['myOrders', user?.email],
+    queryFn: () => base44.entities.Order.filter({ created_by: user.email }, '-created_date', 50),
+    enabled: !!user?.email,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+      <h1 className="font-display text-3xl font-semibold mb-8">My Orders</h1>
+
+      {orders.length === 0 ? (
+        <div className="text-center py-20">
+          <Package className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
+          <h2 className="text-xl font-semibold mb-2">No orders yet</h2>
+          <p className="text-muted-foreground mb-6">Start shopping to see your orders here.</p>
+          <Link to="/"><Button className="gap-2"><ShoppingBag className="w-4 h-4" /> Shop Now</Button></Link>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {orders.map((order, i) => (
+            <motion.div
+              key={order.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+              className="bg-card rounded-xl border p-5"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                  <p className="text-sm text-muted-foreground">
+                    Order #{order.id?.slice(-8).toUpperCase()} · {order.created_date ? format(new Date(order.created_date), 'MMM d, yyyy') : ''}
+                  </p>
+                  <p className="font-semibold text-lg mt-0.5">${order.total?.toFixed(2)}</p>
+                </div>
+                <OrderStatusBadge status={order.status} />
+              </div>
+              <div className="space-y-2">
+                {order.items?.map((item, j) => (
+                  <div key={j} className="flex items-center gap-3 text-sm">
+                    <div className="w-10 h-10 rounded-md bg-muted overflow-hidden flex-shrink-0">
+                      {item.image_url ? (
+                        <img src={item.image_url} alt={item.product_name} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Package className="w-4 h-4 text-muted-foreground/30" />
+                        </div>
+                      )}
+                    </div>
+                    <span className="flex-1 truncate">{item.product_name}</span>
+                    <span className="text-muted-foreground">×{item.quantity}</span>
+                    <span className="font-medium">${(item.price * item.quantity).toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
